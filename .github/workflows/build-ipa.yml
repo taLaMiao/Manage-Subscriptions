@@ -1,0 +1,49 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project sandbox.xcodeproj || true
+          ls /Applications | grep -i '^Xcode' || true
+
+      - name: Build unsigned device app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project sandbox.xcodeproj \
+            -target sandbox \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            CONFIGURATION_BUILD_DIR="$PWD/build" \
+            build
+          APP=$(find build -maxdepth 1 -name '*.app' -type d | head -n 1)
+          echo "APP=$APP"
+          test -n "$APP"
+          rm -rf Payload sandbox-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry sandbox-unsigned.ipa Payload
+          unzip -l sandbox-unsigned.ipa | head -n 30
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-unsigned-ipa
+          path: sandbox-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
